@@ -1,0 +1,161 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User/Business Owner
+model Business {
+  id                    String    @id @default(cuid())
+  phone                 String    @unique
+  name                  String
+  category              String    // "clinic" | "salon" | "tutor" | "restaurant" | "other"
+  whatsappNumber        String
+  workingHoursStart     String?   // "09:00"
+  workingHoursEnd       String?   // "18:00"
+  isActive              Boolean   @default(true)
+  isOnboarded           Boolean   @default(false)
+  
+  // Relations
+  subscription          Subscription?
+  templates             MessageTemplate[]
+  bookings              Booking[]
+  leads                 Lead[]
+  reminders             Reminder[]
+  
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+}
+
+// Message Templates
+model MessageTemplate {
+  id                    String    @id @default(cuid())
+  businessId            String
+  business              Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  
+  trigger               String    // "price" | "timing" | "location" | "custom"
+  triggerKeywords       String[]  // ["price", "cost", "how much"]
+  responseText          String
+  isActive              Boolean   @default(true)
+  
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  
+  @@index([businessId])
+}
+
+// Bookings
+model Booking {
+  id                    String    @id @default(cuid())
+  businessId            String
+  business              Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  
+  customerName          String
+  customerPhone         String
+  date                  String    // "2024-01-15"
+  time                  String    // "14:30"
+  status                String    @default("pending") // "pending" | "confirmed" | "completed" | "cancelled"
+  notes                 String?
+  
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  
+  @@index([businessId])
+  @@index([status])
+}
+
+// Leads/Contacts
+model Lead {
+  id                    String    @id @default(cuid())
+  businessId            String
+  business              Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  
+  phone                 String
+  name                  String?
+  lastMessage           String?
+  messageCount          Int       @default(1)
+  lastMessageAt         DateTime  @default(now())
+  
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  
+  @@unique([businessId, phone])
+  @@index([businessId])
+}
+
+// Subscriptions (Razorpay)
+model Subscription {
+  id                    String    @id @default(cuid())
+  businessId            String    @unique
+  business              Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  
+  plan                  String    // "BASIC" | "PRO" | "PREMIUM"
+  razorpaySubscriptionId String   @unique
+  razorpayCustomerId    String?
+  
+  status                String    @default("pending") // "pending" | "active" | "halted" | "cancelled" | "completed"
+  currentPeriodStart    DateTime?
+  currentPeriodEnd      DateTime?
+  paidCount             Int       @default(0)
+  
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  
+  @@index([businessId])
+  @@index([status])
+}
+
+// Reminders (for automated messages)
+model Reminder {
+  id                    String    @id @default(cuid())
+  businessId            String
+  business              Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  
+  bookingId             String?   // Optional: tied to a booking
+  customerPhone         String
+  message               String
+  scheduledFor          DateTime
+  status                String    @default("pending") // "pending" | "sent" | "failed"
+  sentAt                DateTime?
+  
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  
+  @@index([businessId])
+  @@index([status])
+  @@index([scheduledFor])
+}
+
+// OTP Sessions (for passwordless auth)
+model OtpSession {
+  id                    String    @id @default(cuid())
+  phone                 String    @unique
+  otp                   String
+  isVerified            Boolean   @default(false)
+  expiresAt             DateTime
+  
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+}
+
+// Webhook Logs (for debugging)
+model WebhookLog {
+  id                    String    @id @default(cuid())
+  source                String    // "whatsapp" | "razorpay"
+  event                 String
+  payload               Json
+  processed             Boolean   @default(false)
+  error                 String?
+  
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  
+  @@index([source])
+  @@index([processed])
+}
